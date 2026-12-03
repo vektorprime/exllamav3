@@ -841,7 +841,9 @@ class Generator:
             self.reap_pipeline_failures(results)
 
         # Generation with draft model, with the draft window trimmed to the row ceiling (draft_max_rows)
-        draft_window = self.row_limited(self.num_draft_tokens) if self.draft_model else 0
+        from ..util import loopcd as _loopcd
+        _lcd_reduced = _loopcd.is_reduced_depth(self.model)
+        draft_window = 0 if _lcd_reduced else (self.row_limited(self.num_draft_tokens) if self.draft_model else 0)
         round_start = None
         if self.sparse_head is not None and draft_window > 0:
             self._sparse_flag = self.sparse_head.round_flag()
@@ -1889,6 +1891,9 @@ class Generator:
             params["prev_ids"] = prev_ids([seq for job in batch_jobs for seq in job.sequences], seq_kvp, self.prev_ids)
         if self.draft_model:
             params.update(self.draft_model.draft_verifier_params)
+        row_loopcd = [getattr(job, "loopcd", None) for job in batch_jobs for _ in job.sequences]
+        if any(c is not None for c in row_loopcd):
+            params["loopcd_rows"] = row_loopcd
         batch_logits = self.model.forward(
             input_ids = batch_ids,
             params = params,

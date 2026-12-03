@@ -72,6 +72,7 @@ class Job:
         max_rq_tokens: int | None = None,
         stop_on_loop: bool | dict | tuple = False,
         rq_state: dict | None = None,
+        loopcd = None,
         **kwargs
     ):
         """
@@ -196,6 +197,7 @@ class Job:
         self.held_logits = rq_state.get("held_logits")
         self.full_completion = rq_state.get("full_completion", "")
         self.seed = seed
+        self.loopcd = loopcd if loopcd is not None else rq_state.get("loopcd")
 
         # Prepare sequences
         if not isinstance(input_ids, list):
@@ -1264,6 +1266,7 @@ class Job:
             "loop_detector": self.loop_detector,
             "forced_ids": None if self.forced_ids is None else self.forced_ids[:, self.forced_index:],
             "filters_suspended": self.filters_suspended,
+            "loopcd": self.loopcd,
         }
 
         serial_number = self.serial_number

@@ -481,11 +481,33 @@ class Model_LSMixin(ABC):
         """Run fwd_modules[a:b] of a prefill, or of a forward"""
         mods = self.fwd_modules
         if prefill:
-            for module, instance, idx in mods[a : b]:
-                params["layer_instance"] = instance
-                params["prefill"] = (idx, instance) == self.last_kv_module_idx_instance
-                x = module.prepare_for_device(x, params)
-                x = module.forward(x, params)
+            from ..util import loopcd
+            pass_limit = loopcd.reduced_pass_limit(self, params)
+            loop_start = getattr(self.config, "loop_start", 0) if pass_limit is not None else 0
+            loop_end = getattr(self.config, "loop_end", 0) if pass_limit is not None else 0
+            # When reduced depth skips the pass that holds an MTP tap, remap the tap to the last active pass
+            orig_exports = None
+            if pass_limit is not None and params.get("export_state_layers"):
+                orig_exports = params["export_state_layers"]
+                remapped = {
+                    (e[0], min(e[1], pass_limit - 1)) if isinstance(e, tuple) and loop_start <= e[0] < loop_end and e[1] >= pass_limit else e
+                    for e in orig_exports
+                }
+                if remapped != orig_exports:
+                    params["export_state_layers"] = remapped
+                else:
+                    orig_exports = None
+            try:
+                for module, instance, idx in mods[a : b]:
+                    if pass_limit is not None and module.layer_idx is not None and loop_start <= module.layer_idx < loop_end and instance >= pass_limit:
+                        continue
+                    params["layer_instance"] = instance
+                    params["prefill"] = (idx, instance) == self.last_kv_module_idx_instance
+                    x = module.prepare_for_device(x, params)
+                    x = module.forward(x, params)
+            finally:
+                if orig_exports is not None:
+                    params["export_state_layers"] = orig_exports
             return x
 
         from ..modules.transformer import TransformerBlock
@@ -524,7 +546,12 @@ class Model_LSMixin(ABC):
     ):
         for h in getattr(self.config, "moe_cpu_hosts", {}).values():
             h.begin_pass()
-        x = self.run_section(x, params, 0, len(self.fwd_modules), False)
+        from ..util import loopcd
+        lcd_cfg, lcd_layout = loopcd.resolve_config(self, params)
+        if lcd_cfg is not None:
+            x = loopcd.forward_loopcd(self, x, params, lcd_cfg, lcd_layout)
+        else:
+            x = self.run_section(x, params, 0, len(self.fwd_modules), False)
         hc_flush(params)
         params.pop("resid_defer", None)
         pending = params.pop("resid_pending", None)

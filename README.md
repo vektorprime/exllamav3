@@ -3,7 +3,22 @@
   <img src="doc/logo.png" width="640" alt="Llama 3.1 8B Instruct quantization benchmark across bits per weight">
 </p>
 
-[Installation](#installation) · [Supported models](#architecture-support) · [Examples](#examples) · [Quantization](#exl3-quantization) · [Community](#community)
+[LoopCD (this fork)](#loopcd-loop-wise-contrastive-decoding) · [Installation](#installation) · [Supported models](#architecture-support) · [Examples](#examples) · [Quantization](#exl3-quantization) · [Community](#community)
+
+> [!IMPORTANT]
+> ### LoopCD: Loop-wise Contrastive Decoding (`loopcd` branch)
+> This fork adds **training-free LoopCD** ([arXiv:2610.02185](https://arxiv.org/abs/2610.02185)) natively to ExLlamaV3 for looped Transformer architectures (e.g. **Inkling-2-Mini**), including **adaptive margin gating** (Eq. 4), **Contrastive Decoding plausibility masking (`alpha=0.1`)**, **LoopCD-Hidden** (zero extra output compute), **reduced recurrent depth**, and **concurrent mixed-batch per-job LoopCD** with zero-leakage coda state isolation.
+>
+> **AIME 2024 + 2025 on `Inkling-2-Mini` (`sc_4.10bpw`, `temp=1.0`, `effort="low"`, `60×2 = 120` rollouts/arm):**
+> - **`pass@1`:** `62.50%` → **`76.67%`** (**`+14.17%`**, 95% CI `[+6.67%, +22.50%]`, paired perm **`p = 0.0015`**)
+> - **`pass@2`:** `68.33%` → **`83.33%`** (**`+15.00%`**, reaching **`90.0%`** on AIME 2024 and **`+13.33%`** with `7/0` wins on AIME 2025)
+> - **Net wall time:** `51.5 min` → **`52.0 min`** (**`+0.9%`** — essentially free thanks to `-10.5%` fewer tokens and `-38%` fewer truncations)
+>
+> **Quickstart (works with unmodified TabbyAPI or Python):**
+> ```bash
+> EXL3_LOOPCD_MODE=logits EXL3_LOOPCD_OMEGA=0.8 EXL3_LOOPCD_ADAPTIVE=1 EXL3_LOOPCD_ALPHA=0.1
+> ```
+> See [`doc/loopcd.md`](doc/loopcd.md) for full documentation and [`benchmarks/loopcd/`](benchmarks/loopcd/) for AIME60 scripts & raw results.
 
 ExLlamaV3 is an inference library for running local LLMs on modern consumer GPUs, with flexible quantization and parallel inference.
 
